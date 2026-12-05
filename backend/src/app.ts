@@ -2,8 +2,11 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+
 import authRoutes from "./routes/auth/auth.routes";
 import profileRoutes from "./routes/auth/profile.routes";
+import imageRoutes from "./routes/images/image.routes";
+
 const app = express();
 
 // Security middleware
@@ -25,6 +28,11 @@ app.get("/api/health", (req, res) => {
 
 // Authentication routes
 app.use("/api/auth", authRoutes);
+
 // Protected profile routes
 app.use("/api/profile", profileRoutes);
+
+// Protected image management routes
+app.use("/api/images", imageRoutes);
+
 export default app;
