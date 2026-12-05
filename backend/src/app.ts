@@ -2,6 +2,7 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import authRoutes from "./routes/auth/auth.routes";
 
 const app = express();
 
@@ -21,5 +22,8 @@ app.get("/api/health", (req, res) => {
     message: "Pixora API is running successfully!",
   });
 });
+
+// Authentication routes
+app.use("/api/auth", authRoutes);
 
 export default app;
