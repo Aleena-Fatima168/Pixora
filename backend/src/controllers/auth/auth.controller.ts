@@ -68,12 +68,16 @@ export const signup = async (req: Request, res: Response) => {
         token,
       },
     });
-  } catch (error) {
+    } catch (error) {
     console.error("Signup error:", error);
 
     return res.status(500).json({
       success: false,
       message: "Signup failed",
+      details:
+        error instanceof Error
+          ? error.message
+          : "Unknown error",
     });
   }
 };
