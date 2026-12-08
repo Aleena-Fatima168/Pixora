@@ -12,10 +12,38 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+import { signupUser } from "../services/auth";
 import "./Login.css";
 
 function Signup() {
   const [showPassword, setShowPassword] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const handleSignup = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    setError("");
+    setSuccess("");
+    setIsLoading(true);
+
+    try {
+      await signupUser(name, email, password);
+
+      setSuccess("Account created successfully! You can now sign in.");
+      setName("");
+      setEmail("");
+      setPassword("");
+    } catch {
+      setError("Signup failed. Please check your details and try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
     <div className="auth-page">
@@ -31,12 +59,11 @@ function Signup() {
           <div className="auth-welcome-icon">
             <User size={25} />
           </div>
-
           <h1>Create Account</h1>
           <p>Join Pixora and organize your memories beautifully.</p>
         </div>
 
-        <form onSubmit={(event) => event.preventDefault()}>
+        <form onSubmit={handleSignup}>
           <div className="auth-field">
             <label htmlFor="name">Full Name</label>
             <div className="auth-input-wrapper">
@@ -45,6 +72,8 @@ function Signup() {
                 id="name"
                 type="text"
                 placeholder="Enter your full name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
                 required
               />
             </div>
@@ -58,6 +87,8 @@ function Signup() {
                 id="signup-email"
                 type="email"
                 placeholder="Enter your email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
                 required
               />
             </div>
@@ -71,6 +102,8 @@ function Signup() {
                 id="signup-password"
                 type={showPassword ? "text" : "password"}
                 placeholder="Create a password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
                 minLength={8}
                 required
               />
@@ -81,18 +114,21 @@ function Signup() {
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label="Toggle password visibility"
               >
-                {showPassword ? (
-                  <EyeOff size={18} />
-                ) : (
-                  <Eye size={18} />
-                )}
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
           </div>
 
-          <button type="submit" className="auth-submit">
-            Create Account
-            <ArrowRight size={18} />
+          {error && <p role="alert">{error}</p>}
+          {success && <p role="status">{success}</p>}
+
+          <button
+            type="submit"
+            className="auth-submit"
+            disabled={isLoading}
+          >
+            {isLoading ? "Creating Account..." : "Create Account"}
+            {!isLoading && <ArrowRight size={18} />}
           </button>
         </form>
 

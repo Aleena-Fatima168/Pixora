@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Images,
   Mail,
@@ -11,10 +11,42 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+import { loginUser } from "../services/auth";
 import "./Login.css";
 
 function Login() {
   const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const navigate = useNavigate();
+
+  const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    setError("");
+    setIsLoading(true);
+
+    try {
+      const response = await loginUser(email, password);
+
+      const token = response.data?.token;
+
+      if (!token) {
+        throw new Error("Login token was not returned.");
+      }
+
+      localStorage.setItem("pixora_token", token);
+
+      navigate("/");
+    } catch {
+      setError("Login failed. Please check your email and password.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   return (
     <div className="auth-page">
@@ -35,7 +67,7 @@ function Login() {
           <p>Sign in to access your creative space.</p>
         </div>
 
-        <form onSubmit={(event) => event.preventDefault()}>
+        <form onSubmit={handleLogin}>
           <div className="auth-field">
             <label htmlFor="email">Email Address</label>
             <div className="auth-input-wrapper">
@@ -44,6 +76,8 @@ function Login() {
                 id="email"
                 type="email"
                 placeholder="Enter your email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
                 required
               />
             </div>
@@ -59,6 +93,8 @@ function Login() {
                 id="password"
                 type={showPassword ? "text" : "password"}
                 placeholder="Enter your password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
                 required
               />
 
@@ -68,14 +104,12 @@ function Login() {
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label="Toggle password visibility"
               >
-                {showPassword ? (
-                  <EyeOff size={18} />
-                ) : (
-                  <Eye size={18} />
-                )}
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
           </div>
+
+          {error && <p role="alert">{error}</p>}
 
           <div className="auth-options">
             <label className="remember-option">
@@ -86,9 +120,13 @@ function Login() {
             <a href="#forgot-password">Forgot password?</a>
           </div>
 
-          <button type="submit" className="auth-submit">
-            Sign In
-            <ArrowRight size={18} />
+          <button
+            type="submit"
+            className="auth-submit"
+            disabled={isLoading}
+          >
+            {isLoading ? "Signing In..." : "Sign In"}
+            {!isLoading && <ArrowRight size={18} />}
           </button>
         </form>
 
