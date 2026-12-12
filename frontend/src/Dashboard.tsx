@@ -25,6 +25,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  Sun,
+  Moon,
+  Menu,
 } from "lucide-react";
 
 import {
@@ -36,6 +39,9 @@ import {
 import type { PixoraImage } from "./services/images";
 
 import "./App.css";
+
+type PanelType = "settings" | "notifications" | "trash" | null;
+type GalleryFilter = "all" | "recent" | "favorites";
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -53,7 +59,80 @@ function Dashboard() {
   const [selectedImage, setSelectedImage] =
     useState<PixoraImage | null>(null);
 
-  // Fetch images from backend
+  // Theme
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    const savedTheme = localStorage.getItem("pixora_theme");
+    return savedTheme === "dark" ? "dark" : "light";
+  });
+
+  // Sidebar and panels
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const [activePanel, setActivePanel] =
+    useState<PanelType>(null);
+
+  // Notifications
+  const [notifications, setNotifications] = useState<
+    { id: number; message: string; time: string }[]
+  >([]);
+
+  // Gallery filters
+  const [galleryFilter, setGalleryFilter] =
+    useState<GalleryFilter>("all");
+
+  // Favorites saved in browser
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem("pixora_favorites");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Save theme
+  useEffect(() => {
+    localStorage.setItem("pixora_theme", theme);
+  }, [theme]);
+
+  // Save favorites
+  useEffect(() => {
+    localStorage.setItem(
+      "pixora_favorites",
+      JSON.stringify(favoriteIds)
+    );
+  }, [favoriteIds]);
+
+  // Add notification
+  const addNotification = (message: string) => {
+    setNotifications((current) => [
+      {
+        id: Date.now(),
+        message,
+        time: new Date().toLocaleTimeString(),
+      },
+      ...current,
+    ]);
+  };
+
+  // Toggle favorite
+  const toggleFavorite = (id: string) => {
+    const isFavorite = favoriteIds.includes(id);
+
+    setFavoriteIds((current) =>
+      isFavorite
+        ? current.filter((item) => item !== id)
+        : [...current, id]
+    );
+
+    addNotification(
+      isFavorite
+        ? "Image removed from favorites."
+        : "Image added to favorites."
+    );
+  };
+
+  // Fetch images
   const loadImages = useCallback(async () => {
     try {
       const data = await getImages();
@@ -70,7 +149,7 @@ function Dashboard() {
         return;
       }
 
-      setError("Images load nahi ho sakin. Please try again.");
+      setError("Unable to load images. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -86,12 +165,20 @@ function Dashboard() {
     void loadImages();
   }, [loadImages, navigate]);
 
+  // Scroll to section
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
   // Selected image position
   const selectedIndex = selectedImage
     ? images.findIndex((image) => image.id === selectedImage.id)
     : -1;
 
-  // Image preview navigation
+  // Preview navigation
   const showPreviousImage = () => {
     if (selectedIndex > 0) {
       setSelectedImage(images[selectedIndex - 1]);
@@ -99,7 +186,10 @@ function Dashboard() {
   };
 
   const showNextImage = () => {
-    if (selectedIndex >= 0 && selectedIndex < images.length - 1) {
+    if (
+      selectedIndex >= 0 &&
+      selectedIndex < images.length - 1
+    ) {
       setSelectedImage(images[selectedIndex + 1]);
     }
   };
@@ -180,15 +270,16 @@ function Dashboard() {
 
       await uploadImage(file);
       await loadImages();
+
+      addNotification(`${file.name} uploaded successfully.`);
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setError(
-          err.response?.data?.message ||
-            "Image upload failed. Please try again."
-        );
-      } else {
-        setError("Image upload failed. Please try again.");
-      }
+      const message = axios.isAxiosError(err)
+        ? err.response?.data?.message ||
+          "Image upload failed. Please try again."
+        : "Image upload failed. Please try again.";
+
+      setError(message);
+      addNotification(message);
     } finally {
       setIsUploading(false);
       event.target.value = "";
@@ -209,46 +300,71 @@ function Dashboard() {
 
       await deleteImage(id);
 
-      setImages((currentImages) =>
-        currentImages.filter((image) => image.id !== id)
+      setImages((current) =>
+        current.filter((image) => image.id !== id)
+      );
+
+      setFavoriteIds((current) =>
+        current.filter((item) => item !== id)
       );
 
       setSelectedImage((current) =>
         current?.id === id ? null : current
       );
+
+      addNotification("Image deleted successfully.");
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setError(
-          err.response?.data?.message ||
-            "Image delete nahi ho saki. Please try again."
-        );
-      } else {
-        setError("Image delete nahi ho saki. Please try again.");
-      }
+      const message = axios.isAxiosError(err)
+        ? err.response?.data?.message ||
+          "Unable to delete image. Please try again."
+        : "Unable to delete image. Please try again.";
+
+      setError(message);
+      addNotification(message);
     } finally {
       setDeletingId(null);
     }
   };
 
-  // Search images
-  const filteredImages = images.filter((image) =>
-    image.fileName.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  // Filter and sort images
+  const filteredImages = images
+    .filter((image) =>
+      image.fileName.toLowerCase().includes(searchTerm.toLowerCase())
+    )
+    .filter((image) => {
+      if (galleryFilter === "favorites") {
+        return favoriteIds.includes(image.id);
+      }
+
+      return true;
+    })
+    .sort((a, b) => {
+      if (galleryFilter === "recent") {
+        return (
+          new Date(b.createdAt).getTime() -
+          new Date(a.createdAt).getTime()
+        );
+      }
+
+      return 0;
+    });
 
   // Format date
   const formatDate = (date: string) =>
     new Date(date).toLocaleDateString();
 
   return (
-    <div className="app-container">
+    <div className="app-container" data-theme={theme}>
 
       {/* SIDEBAR */}
-      <aside className="sidebar">
-
+      <aside
+        className={`sidebar ${sidebarCollapsed ? "collapsed" : ""}`}
+      >
         <div className="brand">
           <div className="brand-icon">
             <Images size={23} />
           </div>
+
           <span>
             Pixora<span className="brand-dot">.</span>
           </span>
@@ -257,25 +373,49 @@ function Dashboard() {
         <div className="sidebar-label">MENU</div>
 
         <nav className="sidebar-nav">
-          <a className="nav-item active" href="#dashboard">
+          <button
+            className="nav-item active"
+            onClick={() => scrollToSection("dashboard")}
+            title="Dashboard"
+          >
             <LayoutDashboard size={19} />
             <span>Dashboard</span>
-          </a>
+          </button>
 
-          <a className="nav-item" href="#gallery">
+          <button
+            className={`nav-item ${
+              galleryFilter === "all" ? "" : ""
+            }`}
+            onClick={() => {
+              setGalleryFilter("all");
+              scrollToSection("gallery");
+            }}
+            title="My Gallery"
+          >
             <Images size={19} />
             <span>My Gallery</span>
-          </a>
+          </button>
 
-          <a className="nav-item" href="#favorites">
+          <button
+            className="nav-item"
+            onClick={() => {
+              setGalleryFilter("favorites");
+              scrollToSection("gallery");
+            }}
+            title="Favorites"
+          >
             <Heart size={19} />
             <span>Favorites</span>
-          </a>
+          </button>
 
-          <a className="nav-item" href="#trash">
+          <button
+            className="nav-item"
+            onClick={() => setActivePanel("trash")}
+            title="Trash"
+          >
             <Trash2 size={19} />
             <span>Trash</span>
-          </a>
+          </button>
         </nav>
 
         <div className="sidebar-label storage-label">
@@ -288,6 +428,7 @@ function Dashboard() {
           </div>
 
           <p className="storage-title">Cloud Storage</p>
+
           <p className="storage-description">
             Your images, always safe.
           </p>
@@ -302,10 +443,14 @@ function Dashboard() {
         </div>
 
         <div className="sidebar-bottom">
-          <a className="nav-item" href="#settings">
+          <button
+            className="nav-item"
+            onClick={() => setActivePanel("settings")}
+            title="Settings"
+          >
             <Settings size={19} />
             <span>Settings</span>
-          </a>
+          </button>
 
           <div className="user-profile">
             <div className="avatar">A</div>
@@ -325,6 +470,17 @@ function Dashboard() {
         <header className="topbar">
 
           <div className="breadcrumb">
+            <button
+              className="menu-toggle"
+              onClick={() =>
+                setSidebarCollapsed((current) => !current)
+              }
+              aria-label="Toggle sidebar"
+              title="Toggle sidebar"
+            >
+              <Menu size={20} />
+            </button>
+
             <span>Workspace</span>
             <span className="breadcrumb-divider">/</span>
             <strong>Dashboard</strong>
@@ -347,17 +503,36 @@ function Dashboard() {
             </div>
 
             <button
+              className="theme-toggle"
+              onClick={() =>
+                setTheme((current) =>
+                  current === "light" ? "dark" : "light"
+                )
+              }
+              aria-label="Toggle theme"
+              title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
+            >
+              {theme === "light" ? (
+                <Moon size={19} />
+              ) : (
+                <Sun size={19} />
+              )}
+            </button>
+
+            <button
               className="notification-button"
+              onClick={() => setActivePanel("notifications")}
               aria-label="Notifications"
+              title="Notifications"
             >
               <Bell size={19} />
-              <span />
+              {notifications.length > 0 && <span />}
             </button>
 
           </div>
         </header>
 
-        {/* WELCOME SECTION */}
+        {/* WELCOME */}
         <section className="welcome-section">
 
           <div>
@@ -392,9 +567,9 @@ function Dashboard() {
 
         </section>
 
-        {/* ERROR MESSAGE */}
+        {/* ERROR */}
         {error && (
-          <div className="dashboard-error">
+          <div className="dashboard-error" role="alert">
             {error}
           </div>
         )}
@@ -418,7 +593,7 @@ function Dashboard() {
             </div>
 
             <p>Favorites</p>
-            <h2>00</h2>
+            <h2>{favoriteIds.length.toString().padStart(2, "0")}</h2>
             <span>Your special moments</span>
           </div>
 
@@ -440,12 +615,19 @@ function Dashboard() {
           <div className="gallery-heading">
             <div>
               <h2>Your Gallery</h2>
+
               <p>
                 All your creative moments in one place.
               </p>
             </div>
 
-            <button className="view-all-button">
+            <button
+              className="view-all-button"
+              onClick={() => {
+                setGalleryFilter("all");
+                setSearchTerm("");
+              }}
+            >
               View all <span>→</span>
             </button>
           </div>
@@ -453,20 +635,41 @@ function Dashboard() {
           <div className="gallery-toolbar">
 
             <div className="gallery-filters">
-              <button className="filter-button selected">
+
+              <button
+                className={`filter-button ${
+                  galleryFilter === "all" ? "selected" : ""
+                }`}
+                onClick={() => setGalleryFilter("all")}
+              >
                 All Images
               </button>
 
-              <button className="filter-button">
+              <button
+                className={`filter-button ${
+                  galleryFilter === "recent" ? "selected" : ""
+                }`}
+                onClick={() => setGalleryFilter("recent")}
+              >
                 Recently Added
               </button>
 
-              <button className="filter-button">
+              <button
+                className={`filter-button ${
+                  galleryFilter === "favorites" ? "selected" : ""
+                }`}
+                onClick={() => setGalleryFilter("favorites")}
+              >
                 Favorites
               </button>
+
             </div>
 
-            <button className="sort-button">
+            <button
+              className="sort-button"
+              onClick={() => setGalleryFilter("recent")}
+              title="Show recently added images"
+            >
               <FolderOpen size={16} />
               Recently added
             </button>
@@ -481,26 +684,28 @@ function Dashboard() {
 
           ) : filteredImages.length === 0 ? (
 
-            /* EMPTY GALLERY */
             <div className="gallery-message">
               <ImageIcon size={36} />
 
               <h3>
                 {searchTerm
                   ? "No matching images"
-                  : "Your gallery is empty"}
+                  : galleryFilter === "favorites"
+                    ? "No favorite images yet"
+                    : "Your gallery is empty"}
               </h3>
 
               <p>
                 {searchTerm
                   ? "Try another image name."
-                  : "Upload your first image to get started!"}
+                  : galleryFilter === "favorites"
+                    ? "Add images to your favorites to see them here."
+                    : "Upload your first image to get started!"}
               </p>
             </div>
 
           ) : (
 
-            /* IMAGE GRID */
             <div className="gallery-grid">
 
               {filteredImages.map((image) => (
@@ -525,6 +730,37 @@ function Dashboard() {
                       title="Delete image"
                     >
                       <Trash2 size={18} />
+                    </button>
+
+                    <button
+                      className="card-icon-button"
+                      style={{
+                        position: "absolute",
+                        top: "12px",
+                        left: "12px",
+                        zIndex: 2,
+                      }}
+                      onClick={() => toggleFavorite(image.id)}
+                      aria-label="Toggle favorite"
+                      title={
+                        favoriteIds.includes(image.id)
+                          ? "Remove from favorites"
+                          : "Add to favorites"
+                      }
+                    >
+                      <Heart
+                        size={18}
+                        fill={
+                          favoriteIds.includes(image.id)
+                            ? "currentColor"
+                            : "none"
+                        }
+                        color={
+                          favoriteIds.includes(image.id)
+                            ? "#e75480"
+                            : "currentColor"
+                        }
+                      />
                     </button>
 
                   </div>
@@ -573,6 +809,186 @@ function Dashboard() {
 
       </main>
 
+      {/* SETTINGS / NOTIFICATIONS / TRASH PANEL */}
+      {activePanel && (
+
+        <div
+          className="panel-overlay"
+          onClick={() => setActivePanel(null)}
+        >
+
+          <aside
+            className="side-panel"
+            onClick={(event) => event.stopPropagation()}
+          >
+
+            <div className="panel-header">
+
+              <h2>
+                {activePanel === "settings"
+                  ? "Settings"
+                  : activePanel === "notifications"
+                    ? "Notifications"
+                    : "Trash"}
+              </h2>
+
+              <button
+                className="panel-close"
+                onClick={() => setActivePanel(null)}
+                aria-label="Close panel"
+              >
+                <X size={20} />
+              </button>
+
+            </div>
+
+            {/* SETTINGS */}
+            {activePanel === "settings" && (
+
+              <>
+                <div className="panel-section">
+                  <h3>Appearance</h3>
+
+                  <p>
+                    Customize the appearance of your Pixora workspace.
+                  </p>
+
+                  <button
+                    className="panel-action"
+                    onClick={() =>
+                      setTheme((current) =>
+                        current === "light" ? "dark" : "light"
+                      )
+                    }
+                  >
+                    <span>
+                      {theme === "light" ? "Dark Mode" : "Light Mode"}
+                      <small>
+                        Switch your workspace appearance
+                      </small>
+                    </span>
+
+                    {theme === "light" ? (
+                      <Moon size={20} />
+                    ) : (
+                      <Sun size={20} />
+                    )}
+                  </button>
+                </div>
+
+                <div className="panel-section">
+                  <h3>Gallery</h3>
+
+                  <p>
+                    Manage your image collection.
+                  </p>
+
+                  <button
+                    className="panel-action"
+                    onClick={() => {
+                      setGalleryFilter("all");
+                      setActivePanel(null);
+                      scrollToSection("gallery");
+                    }}
+                  >
+                    <span>
+                      Open My Gallery
+                      <small>View all uploaded images</small>
+                    </span>
+
+                    <Images size={20} />
+                  </button>
+                </div>
+
+                <div className="panel-section">
+                  <h3>Account</h3>
+
+                  <p>
+                    You are currently signed in to Pixora.
+                  </p>
+
+                  <button
+                    className="panel-action"
+                    onClick={() => {
+                      const confirmed = window.confirm(
+                        "Are you sure you want to log out?"
+                      );
+
+                      if (confirmed) {
+                        localStorage.removeItem("pixora_token");
+                        navigate("/login");
+                      }
+                    }}
+                  >
+                    <span>
+                      Log Out
+                      <small>Sign out of your account</small>
+                    </span>
+
+                    <X size={20} />
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* NOTIFICATIONS */}
+            {activePanel === "notifications" && (
+
+              <div className="panel-section">
+
+                {notifications.length === 0 ? (
+                  <div className="gallery-message">
+                    <Bell size={32} />
+                    <h3>No notifications</h3>
+                    <p>
+                      Your latest activity will appear here.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      className="panel-action"
+                      onClick={() => setNotifications([])}
+                    >
+                      Clear all notifications
+                      <X size={17} />
+                    </button>
+
+                    {notifications.map((notification) => (
+                      <div
+                        className="notification-item"
+                        key={notification.id}
+                      >
+                        <p>{notification.message}</p>
+                        <small>{notification.time}</small>
+                      </div>
+                    ))}
+                  </>
+                )}
+
+              </div>
+            )}
+
+            {/* TRASH */}
+            {activePanel === "trash" && (
+
+              <div className="panel-section">
+                <Trash2 size={32} />
+
+                <h3>Trash is not available yet</h3>
+
+                <p>
+                  Deleted images are currently permanently removed.
+                  A Trash feature with restore and permanent-delete
+                  options requires a backend update.
+                </p>
+              </div>
+            )}
+
+          </aside>
+        </div>
+      )}
+
       {/* FULL SCREEN IMAGE PREVIEW */}
       {selectedImage && (
 
@@ -586,7 +1002,6 @@ function Dashboard() {
             onClick={(event) => event.stopPropagation()}
           >
 
-            {/* PREVIEW HEADER */}
             <div className="preview-header">
 
               <div>
@@ -606,13 +1021,13 @@ function Dashboard() {
                 className="preview-close"
                 onClick={() => setSelectedImage(null)}
                 aria-label="Close preview"
+                title="Close preview"
               >
                 <X size={22} />
               </button>
 
             </div>
 
-            {/* PREVIEW IMAGE */}
             <div className="preview-image-area">
 
               <button
@@ -644,7 +1059,6 @@ function Dashboard() {
 
             </div>
 
-            {/* PREVIEW FOOTER */}
             <div className="preview-footer">
 
               <span>
@@ -667,7 +1081,6 @@ function Dashboard() {
           </div>
 
         </div>
-
       )}
 
     </div>
