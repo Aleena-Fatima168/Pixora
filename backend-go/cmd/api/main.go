@@ -2,10 +2,13 @@ package main
 
 import (
 	"log"
-	"fmt"
+	"net/http"
 
 	"github.com/Aleena-Fatima168/Pixora/backend-go/internal/config"
 	"github.com/Aleena-Fatima168/Pixora/backend-go/internal/database"
+	"github.com/Aleena-Fatima168/Pixora/backend-go/internal/handlers"
+	"github.com/Aleena-Fatima168/Pixora/backend-go/internal/routes"
+	"github.com/Aleena-Fatima168/Pixora/backend-go/internal/services"
 )
 
 func main() {
@@ -17,5 +20,19 @@ func main() {
 	}
 	defer db.Close()
 
-	fmt.Println("Pixora PostgreSQL connection successful!")
+	authService := services.NewAuthService(db, cfg.JWTSecret)
+	authHandler := handlers.NewAuthHandler(authService)
+
+	profileHandler := handlers.NewProfileHandler(db)
+
+	mux := http.NewServeMux()
+
+	routes.RegisterAuthRoutes(mux, authHandler)
+	routes.RegisterProfileRoutes(mux, profileHandler, cfg.JWTSecret)
+
+	log.Printf("Pixora Go server is running on port %s", cfg.Port)
+
+	if err := http.ListenAndServe(":"+cfg.Port, mux); err != nil {
+		log.Fatal(err)
+	}
 }
