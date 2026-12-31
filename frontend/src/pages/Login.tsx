@@ -32,7 +32,7 @@ function Login() {
     try {
       const response = await loginUser(email, password);
 
-      const token = response.data?.token;
+      const token = response.token;
 
       if (!token) {
         throw new Error("Login token was not returned.");
